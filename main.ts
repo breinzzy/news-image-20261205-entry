@@ -52,4 +52,23 @@ if (width !== 1024 || height !== 1024) {
   throw new Error(`entry.png must be 1024x1024, got ${width}x${height}`);
 }
 
+// Walk the PNG chunks to the IEND trailer: a copy cut off mid-stream still
+// passes the size and signature checks above, but has no IEND, and the gate
+// would refuse it. Each chunk is a 4-byte big-endian length, a 4-byte type,
+// the data, and a 4-byte CRC; IEND must be the last 12 bytes.
+let offset = 8;
+let sawIend = false;
+while (offset + 8 <= bytes.length) {
+  const length = bytes.readUInt32BE(offset);
+  const type = bytes.subarray(offset + 4, offset + 8).toString('latin1');
+  if (type === 'IEND') {
+    sawIend = offset + 12 === bytes.length;
+    break;
+  }
+  offset += 12 + length;
+}
+if (!sawIend) {
+  throw new Error('entry.png is truncated: no IEND chunk at the end of file');
+}
+
 console.log(`entry.png copied to ${dest} (${bytes.length} bytes, 1024x1024)`);
